@@ -1,0 +1,5 @@
+tabla,ruta,tipo
+amazon_eda.resenas,resenas,EXTERNAL
+amazon_eda.productos,productos,EXTERNAL
+amazon_eda.canastas,canastas,EXTERNAL
+amazon_eda.canastas_todas,canastas_todas,EXTERNAL

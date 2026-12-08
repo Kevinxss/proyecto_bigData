@@ -1,7 +1,6 @@
 import os, sys, time
 from contextlib import contextmanager
 from pathlib import Path
-from pyspark.shell import spark
 from pyspark.sql import SparkSession
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,7 +14,8 @@ OUTPUTS = ROOT / "outputs" # CSV chicos para el dashboard
 OUTPUTS.mkdir(parents=True, exist_ok=True)
 CATEGORIAS = os.environ.get("CATEGORIAS", "Cell_Phones_and_Accessories").split(",")
 
-def get_spark(app="amazon-canasta", cores="*"):
+def get_spark(app="amazon-canasta", cores=None, hive=False):
+    cores = cores or os.environ.get("SPARK_CORES", "*")
     (DATA / "tmp").mkdir(parents=True, exist_ok=True)
     os.environ.pop("HADOOP_CONF_DIR", None)   # que no lea la config de tu Hadoop
 
@@ -23,13 +23,19 @@ def get_spark(app="amazon-canasta", cores="*"):
     if previa is not None:                    # si algo ya creó una sesión, la cerramos
         previa.stop()
 
-    spark = (SparkSession.builder.appName(app)
+    builder = (SparkSession.builder.appName(app)
              .master(f"local[{cores}]")
              .config("spark.hadoop.fs.defaultFS", "file:///")
              .config("spark.driver.memory", os.environ.get("SPARK_DRIVER_MEMORY", "8g"))
-             .config("spark.sql.shuffle.partitions", "96")
+             .config("spark.sql.shuffle.partitions", os.environ.get("SPARK_SHUFFLE_PARTITIONS", "96"))
              .config("spark.local.dir", str(DATA / "tmp"))
-             .getOrCreate())
+             .config("spark.sql.warehouse.dir", str(ROOT / "spark-warehouse"))
+             .config("spark.driver.bindAddress", "127.0.0.1"))
+    if hive:
+        builder = (builder.config("spark.hadoop.javax.jdo.option.ConnectionURL",
+                   f"jdbc:derby:;databaseName={ROOT / 'metastore_db'};create=true")
+                   .enableHiveSupport())
+    spark = builder.getOrCreate()
     # por si acaso: forzar disco local también en la config de Hadoop de esta sesión
     spark.sparkContext._jsc.hadoopConfiguration().set("fs.defaultFS", "file:///")
     spark.sparkContext.setLogLevel("WARN")

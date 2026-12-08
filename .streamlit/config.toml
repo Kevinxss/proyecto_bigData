@@ -1,0 +1,6 @@
+[client]
+showErrorLinks = false
+toolbarMode = "viewer"
+
+[browser]
+gatherUsageStats = false
