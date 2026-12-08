@@ -93,19 +93,20 @@ def main():
         st.dataframe(d['marcas'], use_container_width=True, hide_index=True)
         st.caption('La variable store identifica una tienda o aproximación de marca, no una marca verificada.')
     with t2:
-        st.subheader('Regla cargador → funda, conjunto de prueba')
         test=d['prob'].query("split == 'test'")
         poblacion=st.radio('Población', test.poblacion.tolist(), horizontal=True)
         p=test.loc[test.poblacion==poblacion].iloc[0]
+        ant, con = p.antecedente, p.consecuente
+        st.subheader(f'Regla {ant} → {con}, conjunto de prueba')
         a,b,c,e=st.columns(4)
         a.metric('Probabilidad condicional', f'{p.confianza:.2%}')
         b.metric('Probabilidad base', f'{p.prob_base:.2%}')
         c.metric('Lift', f'{p.lift:.4f}')
         e.metric('Soporte', f'{p.soporte:.2%}')
-        st.bar_chart(pd.DataFrame({'Probabilidad': [p.prob_base, p.confianza]}, index=['Base', 'Dado cargador']))
-        st.write(f'Usuarios de prueba: {numero(p.n)} · con cargador: {numero(p.n_antecedente)} · con ambos: {numero(p.n_ambos)}')
+        st.bar_chart(pd.DataFrame({'Probabilidad': [p.prob_base, p.confianza]}, index=['Base', f'Dado {ant}']))
+        st.write(f'Usuarios de prueba: {numero(p.n)} · con {ant}: {numero(p.n_antecedente)} · con ambos: {numero(p.n_ambos)}')
         if p.lift < 1:
-            st.info('La probabilidad condicional es menor que la base en esta población. No respalda recomendar fundas solo por haber reseñado cargadores.')
+            st.info(f'La probabilidad condicional es menor que la base. No respalda recomendar {con} solo por haber reseñado {ant}.')
         st.subheader('Explorar reglas validadas')
         reglas=d['reglas'].copy()
         opciones=['Todos']+sorted(reglas.consecuente.unique().tolist())
