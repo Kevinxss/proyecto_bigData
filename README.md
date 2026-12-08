@@ -4,14 +4,19 @@ Proyecto final de Big Data, UPIIT–IPN. Análisis de coocurrencia de tipos de a
 
 **Resultado:** 20,812,945 reseñas de entrada, 20,576,384 reseñas limpias y 2,598,269 canastas de dos o más tipos. En prueba, P(funda | cargador) = 70.48 %, P(funda) = 82.31 %, lift = 0.8563. La población ampliada (uno o más tipos) arroja lift = 0.5795. Son asociaciones históricas de reseñas verificadas, no compras de una misma orden ni predicciones temporales.
 
+## Integrantes
+
+- Josue David Rodríguez Vázquez
+- Kevin Velazquez Gonzalez
+
 ## Estado de esta versión
 
 - Ingesta, limpieza, canastas y benchmark de núcleos: resultados originales de Kevin.
-- EDA y modelo: resultados completos, ejecutados en la laptop de Josué; registros en `ejecuciones/`.
+- EDA y modelo: resultados completos, ejecutados en la laptop de Josué; los registros locales se conservan fuera del repositorio público.
 - Notebook: ejecutado sobre los CSV agregados; no vuelve a iniciar Spark.
-- Dashboard: ejecución visual de las tres pestañas documentada en el anexo A del informe. Se corrigió la comparación de formatos para mostrar barras no apiladas; falta comprobar visualmente ese ajuste y confirmar la prueba automática.
-- Benchmark de lectura JSONL/Parquet: código preparado; medición pendiente donde estén Raw y Bronze.
-- Informe técnico: `docs/informe_tecnico/informe_tecnico.pdf`; versión LaTeX en la misma carpeta. Los nombres completos de Kevin y Max y los logos institucionales deben incorporarse antes de entregar. El video y la publicación en GitHub corresponden al equipo.
+- Dashboard: ejecución visual de las tres pestañas documentada en las capturas de `docs/informe_tecnico/`. Se corrigió la comparación de formatos para mostrar barras no apiladas; falta comprobar visualmente ese ajuste y confirmar la prueba automática.
+- Benchmark de lectura JSONL/Parquet: completado; medianas JSONL/Parquet de 12.680/3.041 s (reseñas) y 3.124/0.837 s (metadatos), tres repeticiones por formato. Ver `outputs/eda/almacenamiento.csv`.
+- Documentación técnica: ver `docs/arquitectura.md`, `docs/josue_eda.md`, `docs/max_modelo.md` y `docs/informe_josue_max.md`. El informe formal se gestiona por separado de esta actualización del repositorio.
 
 ## Visualizar resultados sin Spark
 
@@ -25,7 +30,7 @@ bash scripts/verificar_dashboard.sh
 python -m streamlit run dashboard/app.py --server.address 127.0.0.1
 ```
 
-Si ya se cuenta con el entorno de análisis, instalar `requirements-dashboard.txt` en ese entorno. Las versiones fijadas conservan NumPy 1.26.4 y una versión compatible de PyArrow. Ejecutar desde la raíz para cargar `.streamlit/config.toml`. Abrir http://localhost:8501. El dashboard lee los CSV incluidos y no requiere descargar los datos grandes. La prueba de interfaz comprueba las dos poblaciones y el filtro de reglas; no reemplaza una inspección visual en el navegador. La vista de tiempos de lectura se mantiene como pendiente hasta incorporar resultados medidos.
+Si ya se cuenta con el entorno de análisis, instalar `requirements-dashboard.txt` en ese entorno. Las versiones fijadas conservan NumPy 1.26.4 y una versión compatible de PyArrow. Ejecutar desde la raíz para cargar `.streamlit/config.toml`. Abrir http://localhost:8501. El dashboard lee los CSV incluidos y no requiere descargar los datos grandes. La prueba de interfaz comprueba las dos poblaciones y el filtro de reglas; no reemplaza una inspección visual en el navegador. La vista de tiempos de lectura utiliza los resultados publicados en `outputs/eda/almacenamiento.csv`.
 
 ## Arquitectura y reproducción completa
 
@@ -73,9 +78,9 @@ python src/05_modelo.py --sample
 python src/graficas.py --sample
 ```
 
-Los resultados artificiales y de muestra se guardan en directorios distintos. La muestra contiene usuarios seleccionados de canastas con 2+ tipos y el catálogo completo; no representa aleatoriamente todas las reseñas. Los CSV completos del ZIP corresponden a Amazon.
+Los resultados artificiales y de muestra se guardan en directorios distintos. La muestra contiene usuarios seleccionados de canastas con 2+ tipos y el catálogo completo; no representa aleatoriamente todas las reseñas. Los CSV completos publicados corresponden a Amazon.
 
-### Última medición (Kevin)
+### Reproducir el benchmark de lectura (Kevin)
 
 En su repositorio con `data/raw` y `data/bronze`, incorporar esta versión conservando los datos y el entorno virtual. Ejecutar:
 
@@ -85,8 +90,27 @@ bash scripts/benchmark_lectura_entrega.sh
 
 El script ejecuta tres repeticiones de lectura por formato y tabla, verifica agregados equivalentes y empaqueta los CSV y las gráficas con la consola. Compartir `benchmark_lectura_*.zip`, aun si la ejecución falla. También confirmar si `outputs/benchmark.csv` de núcleos se obtuvo con la muestra o Silver completa, así como CPU, RAM, sistema operativo y versiones usadas. No se necesita repetir 01–06.
 
-## Informe y GitHub
+## Documentación y GitHub
 
-El informe editable está en `docs/informe_tecnico/main.tex`. Para Overleaf, cargar esa carpeta y seleccionar `main.tex`. Añadir `logo-ipn.png` y `upiitsinfondo.png`, y completar los nombres de los integrantes. Al incorporar los resultados de lectura, actualizar el apartado 8 y el estado final; los tiempos no se infieren del tamaño de almacenamiento.
+Los documentos de arquitectura, metodología y resultados se encuentran en `docs/`. Las capturas del dashboard se conservan en `docs/informe_tecnico/`. El informe formal se gestiona por separado. Los tiempos de lectura no se infieren del tamaño de almacenamiento.
 
-Integrar mediante rama y pull request, sin sobrescribir el historial de Kevin. Copiar los archivos del ZIP a una rama del repositorio clonado, revisar `git status` y confirmar que `data/`, `.venv/`, metastore y temporales estén excluidos. No publicar datos crudos o identificadores de usuarios. Consultar `docs/entrega.md`.
+Para futuras actualizaciones, trabajar mediante rama y pull request, sin sobrescribir el historial. Revisar `git status` y confirmar que `data/`, `.venv/`, metastore y temporales estén excluidos. No publicar datos crudos o identificadores de usuarios. Consultar `docs/entrega.md`.
+
+## Explorador de pares de accesorios
+
+Permite seleccionar dos tipos de accesorios y consultar
+la probabilidad condicional, la probabilidad base, el lift
+y la asociación en sentido inverso.
+
+También muestra calificaciones, palabras frecuentes y
+reseñas útiles, clasificadas según sus estrellas.
+
+Para regenerar sus resultados:
+
+    python src/08_explorador.py
+
+Los resultados se almacenan en outputs/explorador/.
+La interfaz se encuentra en dashboard/pages/.
+
+Las asociaciones describen historiales de reseñas,
+no predicciones de compras futuras.

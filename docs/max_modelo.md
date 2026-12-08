@@ -1,4 +1,4 @@
-# Max — Reglas de asociación FP-Growth
+# Josué — Reglas de asociación FP-Growth
 
 ## Objetivo
 
