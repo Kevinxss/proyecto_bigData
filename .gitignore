@@ -3,3 +3,14 @@ spark-warehouse/
 __pycache__/
 .venv/
 .ipynb_checkpoints/
+
+metastore_db/
+derby.log
+outputs/sample/
+outputs/synthetic/
+*.log
+
+# Registros de ejecución final, conservados como evidencia
+!ejecuciones/**/eda.log
+!ejecuciones/**/modelo.log
+!ejecuciones/**/graficas.log

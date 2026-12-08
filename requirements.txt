@@ -1,4 +1,7 @@
 pyspark==3.5.3
-pandas
-pyarrow
-streamlit
+matplotlib>=3.8,<4
+numpy==1.26.4
+pandas==2.2.3
+pyarrow==19.0.1
+altair==5.5.0
+streamlit==1.54.0

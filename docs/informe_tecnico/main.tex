@@ -1,0 +1,187 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage{lmodern,amsmath,graphicx,booktabs,tabularx,array,xcolor,tikz,fancyhdr,geometry,hyperref}
+\usetikzlibrary{arrows.meta,positioning}
+\geometry{top=2.15cm,bottom=2.05cm,left=2.3cm,right=2.3cm}
+\definecolor{navy}{HTML}{173B50}\definecolor{teal}{HTML}{176C83}
+\hypersetup{hidelinks,pdftitle={Informe tecnico - Canastas de accesorios Amazon}}
+\setlength{\headheight}{15pt}\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\pagestyle{fancy}\fancyhf{}\lhead{\small UPIIT--IPN | Big Data}\rhead{\small Proyecto final}\cfoot{\thepage}
+\newcommand{\fig}[3]{\begin{center}\includegraphics[width=#1\linewidth]{#2}\par\small\textit{#3}\end{center}}
+\newcommand{\duo}[4]{\begin{center}\begin{minipage}[t]{.49\linewidth}\centering\includegraphics[width=\linewidth]{#1}\par\small\textit{#2}\end{minipage}\hfill\begin{minipage}[t]{.49\linewidth}\centering\includegraphics[width=\linewidth]{#3}\par\small\textit{#4}\end{minipage}\end{center}}
+\begin{document}
+\begin{titlepage}
+\centering
+\IfFileExists{logo-ipn.png}{\includegraphics[height=2cm]{logo-ipn.png}\hfill}{}\IfFileExists{upiitsinfondo.png}{\includegraphics[height=1.7cm]{upiitsinfondo.png}}{}
+\vspace*{1.4cm}
+{\Large\bfseries Instituto Politécnico Nacional\par}
+\vspace{.35cm}{\large Unidad Profesional Interdisciplinaria de Ingeniería Campus Tlaxcala\par}
+\vspace{.4cm}{\large Ingeniería en Inteligencia Artificial\par}
+\vspace{1.5cm}{\color{teal}\rule{\linewidth}{1.5pt}\par}
+\vspace{.6cm}{\huge\bfseries\color{navy} ¿Quién compra cargador también compra funda?\par}
+\vspace{.5cm}{\Large Análisis de canastas de accesorios con Apache Spark y Amazon Reviews 2023\par}
+\vspace{.6cm}{\color{teal}\rule{\linewidth}{1.5pt}\par}
+\vspace{1.4cm}{\Large Informe técnico del proyecto final\par}
+\vspace{.6cm}{\large Asignatura: Big Data\par}
+\vspace{.8cm}{\large\bfseries Integrantes\par}
+\vspace{.25cm} Josue David Rodríguez Vázquez\\ Kevin\\ Max
+\vfill 7 de diciembre de 2026
+\end{titlepage}
+\section{Descripción del problema y motivación}
+En un comercio electrónico, conocer qué accesorios aparecen en el historial de un mismo usuario puede ayudar a identificar combinaciones de productos para explorar estrategias de venta cruzada. El objetivo del proyecto es responder si los usuarios que reseñan un cargador también reseñan una funda con mayor frecuencia que la población de referencia, y encontrar otras combinaciones de accesorios mediante reglas de asociación.
+
+Se utiliza Amazon Reviews 2023, categoría \texttt{Cell\_Phones\_and\_Accessories}. El volumen supera los 20 millones de reseñas; por ello se emplea Apache Spark, que permite leer, transformar, agrupar y analizar los datos mediante operaciones paralelas, sin llevar el conjunto completo a memoria de Python. El análisis usa reseñas con compra verificada para construir las canastas; no se dispone de órdenes de compra ni se demuestra una compra conjunta en el tiempo.
+
+\section{Dataset y características del volumen}
+La fuente es el conjunto público de McAuley Lab, UCSD \cite{amazon,hf}. Cada reseña contiene identificadores de usuario y producto, calificación, texto, marca de tiempo y compra verificada. Los metadatos contienen el identificador \texttt{parent\_asin}, título, categorías, tienda y precio. La unión se realiza por \texttt{parent\_asin}.
+\begin{center}\small
+\begin{tabular}{lrrr}\toprule
+Archivo & Registros & JSONL (GiB) & Parquet (GiB)\\\midrule
+Reseñas & 20,812,945 & 8.70 & 3.15\\
+Metadatos & 1,288,490 & 3.74 & 0.12\\\midrule
+Total & 22,101,435 & 12.44 & 3.28\\\bottomrule
+\end{tabular}\par\smallskip\textit{Fuente: outputs/ingesta\_resumen.csv. Tamaños redondeados a dos decimales.}
+\end{center}
+\fig{.65}{tamano_formatos.png}{Figura 1. Tamaño de almacenamiento registrado en la ingesta de Kevin.}
+La reducción de almacenamiento es 63.75\% en reseñas y 96.72\% en metadatos; en conjunto es 73.66\%. Estos porcentajes miden tamaños, no velocidad de lectura. El cálculo se basa en los valores sin redondear de los CSV.
+\clearpage
+\section{Arquitectura del sistema}
+El sistema se organiza en capas Raw, Bronze, Silver y Gold. Spark trabaja en modo local: distribuye tareas entre núcleos de una computadora. No se implementó un clúster de varias máquinas. Las etapas producen archivos Parquet y agregados pequeños en CSV; el dashboard consume únicamente estos últimos.
+\begin{center}
+\begin{tikzpicture}[node distance=5mm and 9mm, every node/.style={font=\small}, box/.style={draw=navy,rounded corners=3pt,fill=navy!5,align=center,minimum height=10mm,text width=5.1cm}, side/.style={draw=teal,rounded corners=3pt,fill=teal!7,align=center,minimum height=12mm,text width=5.0cm}, arr/.style={-{Stealth[length=2mm]},thick,draw=navy}]
+\node[box] (raw) {Raw: Amazon Reviews 2023\\JSONL de reseñas y metadatos};
+\node[box,below=of raw] (bronze) {Bronze: Parquet\\Esquema explícito e ingesta (01)};
+\node[box,below=of bronze] (silver) {Silver: reseñas y productos\\Limpieza, unión y tipo (02)};
+\node[box,below=of silver] (gold) {Gold: canastas por usuario (03)\\Todas: 1+ tipo; modelo: 2+ tipos};
+\node[side,right=of silver] (eda) {Spark SQL / EDA (04)\\Agregados y notebook};
+\node[side,right=of gold] (model) {FP-Growth (05)\\Reglas y validación 80/20};
+\node[side,below=of gold] (bench) {Rendimiento (06, 07)\\Núcleos, formatos y lectura};
+\node[box,right=of bench] (out) {CSV y gráficas\\Dashboard Streamlit};
+\draw[arr] (raw)--(bronze);\draw[arr] (bronze)--(silver);\draw[arr] (silver)--(gold);\draw[arr] (silver)--(eda);\draw[arr] (gold)--(model);\draw[arr] (gold.east) -- ++(4mm,0) |- (eda.west);\draw[arr] (eda.east) -- ++(4mm,0) |- (out.east);\draw[arr] (model)--(out);\draw[arr] (bench)--(out);\draw[arr,dashed] (silver.west) -- ++(-5mm,0) |- (bench.west);
+\end{tikzpicture}\par\smallskip\small\textit{Figura 2. Arquitectura del pipeline y flujo de resultados. Los tiempos de lectura de 07 están pendientes de medición.}
+\end{center}
+\section{Procesamiento y almacenamiento}
+\textbf{Ingesta (01).} Se leen los JSONL con esquemas explícitos y se guardan como Parquet. \textbf{Limpieza (02).} Se eliminan identificadores nulos, calificaciones fuera del rango 1--5 y duplicados según usuario, ASIN y timestamp. Se convierte el timestamp a fecha, se clasifica cada producto mediante palabras clave de categorías y título y se realiza una unión izquierda con metadatos deduplicados por producto. Silver se particiona por año.
+
+\textbf{Canastas (03).} Se filtran las reseñas con compra verificada y los tipos no reconocidos (\texttt{otro} y \texttt{sin\_meta}). Se agrupa por usuario con \texttt{collect\_set}, conservando tipos distintos. Gold conserva todas las canastas y otra tabla para usuarios con dos o más tipos. Para desarrollo se generó una muestra del 1\% de esta última población; no representa una muestra aleatoria de todas las reseñas.
+\begin{center}\small\begin{tabular}{lr}\toprule
+Control & Registros/usuarios\\\midrule
+Reseñas Bronze & 20,812,945\\
+Reseñas Silver & 20,576,384\\
+Eliminadas durante limpieza & 236,561 (1.14\%)\\
+Canastas con 1+ tipos & 10,605,612\\
+Canastas con 2+ tipos & 2,598,269 (24.50\%)\\\bottomrule\end{tabular}\end{center}
+\clearpage
+\section{Análisis exploratorio (Josué)}
+Se registraron cuatro tablas externas de Spark SQL en la base \texttt{amazon\_eda}: reseñas, productos, canastas y canastas\_todas. Se verificaron 26 particiones de Silver, desde 1998 hasta 2023. El uso de tablas externas evita duplicar los archivos Parquet. Las consultas SQL agregan los datos por año, calificación, compra verificada, accesorio, producto, tienda y tamaño de canasta. Los resultados se guardan en \texttt{outputs/eda/} y se visualizan en el notebook.
+\duo{resenas_anio.png}{Figura 3. Reseñas por año.}{estrellas.png}{Figura 4. Distribución de estrellas.}
+\duo{tipos_accesorio.png}{Figura 5. Reseñas por accesorio.}{compras_verificadas.png}{Figura 6. Compra verificada.}
+Las fundas son el tipo más reseñado (9,466,741; 46.01\%), seguidas por las micas (3,710,321). Hay 1,727,604 reseñas de cargadores. El 61.37\% de las reseñas tiene cinco estrellas y el 94.78\% corresponde a compras verificadas (19,501,688). La mayor cantidad anual se registra en 2019; 2023 puede tener cobertura parcial, por lo que no se interpreta su descenso como caída de ventas.
+\begin{center}\small\begin{tabular}{lr}\toprule
+Tienda o marca aproximada (\texttt{store}) & Reseñas\\\midrule
+Spigen & 604,701\\
+OtterBox & 487,437\\
+Anker & 284,900\\
+JETech & 256,970\\
+SAMSUNG & 256,164\\\bottomrule\end{tabular}\end{center}
+El producto más reseñado es un protector de pantalla amFilm (ASIN B01415QHYW; 42,771 reseñas). Los rankings completos están en \texttt{top\_productos.csv} y \texttt{top\_marcas.csv}. El campo \texttt{store} no certifica la marca del fabricante.
+\clearpage
+\section{Modelo de reglas de asociación (Max)}
+FP-Growth, de Spark MLlib \cite{spark}, descubre conjuntos frecuentes y reglas del tipo $A\rightarrow B$. Se entrena sobre canastas con dos o más tipos y no se utiliza el conjunto de prueba para seleccionar la configuración principal. La división por usuario se obtiene mediante un hash reproducible con el valor 42: aproximadamente 80\% para entrenamiento y 20\% para prueba.
+\begin{center}\small\begin{tabular}{lrr}\toprule
+Población del modelo & Usuarios & Proporción\\\midrule
+Entrenamiento & 2,077,978 & 79.98\%\\
+Prueba & 520,291 & 20.02\%\\\bottomrule\end{tabular}\end{center}
+Para una población de $N$ canastas, $n_A$ contiene el antecedente, $n_B$ el consecuente y $n_{AB}$ ambos. Las métricas son:
+\[
+\operatorname{soporte}=\frac{n_{AB}}{N},\qquad
+\operatorname{confianza}=\frac{n_{AB}}{n_A},\qquad
+\operatorname{lift}=\frac{n_{AB}/n_A}{n_B/N}.
+\]
+La confianza representa $P(B\mid A)$; el lift compara esa probabilidad con $P(B)$. Si lift es mayor que 1, la coocurrencia supera la referencia; si es menor que 1, es inferior. No es una medida causal ni una predicción temporal.
+\subsection{Experimentos}
+Se ajustaron tres modelos con soportes mínimos 0.001, 0.005 y 0.010. Las reglas generadas con confianza mínima 0.10 se filtraron también a 0.20 y 0.40 para obtener nueve configuraciones sin repetir innecesariamente el ajuste. La configuración principal predefinida (0.005, 0.20) produjo 74 conjuntos frecuentes y 108 reglas.
+\begin{center}\small\begin{tabular}{rrrrr}\toprule
+Soporte mínimo & Conjuntos & Conf. 0.10 & Conf. 0.20 & Conf. 0.40\\\midrule
+0.001 & 152 & 376 & 289 & 147\\
+0.005 & 74 & 146 & \textbf{108} & 48\\
+0.010 & 51 & 91 & 67 & 29\\\bottomrule\end{tabular}\end{center}
+\duo{experimentos.png}{Figura 7. Sensibilidad a soporte y confianza.}{tamano_canastas.png}{Figura 8. Distribución del tamaño de canasta.}
+La mayoría de los usuarios elegibles (8,007,343) tiene un único tipo de accesorio. Excluirlos cambia las probabilidades de referencia. Por eso también se mide la regla principal sobre la población de prueba con uno o más tipos, manteniendo el mismo criterio de división por usuario.
+\clearpage
+\section{Resultados del modelo y validación}
+\begin{center}\small\begin{tabular}{lrrr}\toprule
+Métrica de cargador $\rightarrow$ funda & Train (2+) & Test (2+) & Test (1+)\\\midrule
+Usuarios & 2,077,978 & 520,291 & 2,122,937\\
+Con cargador & 564,967 & 141,572 & 286,710\\
+Con funda & 1,708,997 & 428,253 & 1,275,057\\
+Con ambos & 397,266 & 99,786 & 99,786\\\midrule
+Soporte & 19.12\% & 19.18\% & 4.70\%\\
+Confianza & 70.32\% & 70.48\% & 34.80\%\\
+Probabilidad base & 82.24\% & 82.31\% & 60.06\%\\
+Lift & 0.8550 & 0.8563 & 0.5795\\\bottomrule\end{tabular}\par\smallskip\textit{Fuente: outputs/modelo/p\_condicional.csv. 2+ y 1+ indican tipos distintos por usuario.}\end{center}
+\fig{.78}{probabilidad.png}{Figura 9. Comparación de la probabilidad condicional con la probabilidad base en prueba.}
+En el conjunto de prueba principal, $99,786/141,572=70.48\%$ de los usuarios con cargador también reseñó una funda. La probabilidad sin condición es 82.31\%; por ello, el lift es 0.8563, menor que uno. En la población ampliada la confianza baja a 34.80\% frente a una base de 60.06\%. El patrón observado se conserva en ambas poblaciones: el antecedente cargador no aumenta la frecuencia relativa de funda.
+
+De las 108 reglas principales, 14 presentan lift de prueba superior a uno. Como ejemplos exploratorios, no como nuevas reglas seleccionadas y confirmadas en un tercer conjunto, se destacan:
+\begin{center}\small\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}Xrr}\toprule
+Regla & Confianza test & Lift test\\\midrule
+Cable + funda + soporte $\rightarrow$ cargador & 36.60\% & 1.3450\\
+Funda + mica + power bank $\rightarrow$ cargador & 33.77\% & 1.2411\\
+Cable + cargador + funda $\rightarrow$ soporte & 33.73\% & 1.1776\\
+Cable + funda + mica $\rightarrow$ cargador & 31.96\% & 1.1746\\\bottomrule\end{tabularx}\end{center}
+\clearpage
+\section{Rendimiento y visualización (Kevin)}
+El benchmark de Kevin usa Spark local y mide una operación de filtro por compra verificada, agrupación por usuario, colección de tipos y conteo de grupos con al menos dos tipos. El script contempla una corrida de calentamiento por configuración. Los resultados registrados son:
+\begin{center}\small\begin{tabular}{rrrr}\toprule
+Núcleos & Tiempo (s) & Speedup & Eficiencia\\\midrule
+1 & 91.09 & 1.00 & 1.00\\
+2 & 41.56 & 2.19 & 1.10\\
+4 & 24.78 & 3.68 & 0.92\\
+8 & 16.16 & 5.64 & 0.70\\
+12 & 15.90 & 5.73 & 0.48\\\bottomrule\end{tabular}\end{center}
+\fig{.72}{speedup.png}{Figura 10. Speedup registrado por Kevin respecto a un núcleo.}
+El tiempo disminuye hasta 15.90 s con 12 núcleos, pero la ganancia entre 8 y 12 es pequeña. El resultado superior al ideal con dos núcleos puede deberse a efectos de caché o variación de medición; no hay repeticiones suficientes para aislarlos. El CSV no especifica si se usó la muestra o Silver completa ni el hardware exacto de Kevin: estos datos deben confirmarse antes de generalizar el benchmark.
+
+\textbf{Comparación de lectura JSONL/Parquet.} Se conoce la reducción de tamaño de la Figura 1, pero no se dispone aún de tiempos reales de lectura comparables. El script \texttt{07\_benchmark\_lectura.py} mide tres campos equivalentes de cada formato, fuerza un agregado, comprueba sus conteos y calcula la mediana de tres repeticiones alternando el orden. Debe ejecutarse donde estén Raw y Bronze. No se atribuye al cambio de formato el speedup de núcleos.
+
+\textbf{Dashboard.} La aplicación Streamlit en \texttt{dashboard/app.py} muestra las estadísticas de EDA, permite cambiar la población de la regla principal y filtrar reglas por consecuente y lift de prueba, y presenta tamaños y rendimiento. Lee CSV agregados; no inicia Spark. Se verificó la carga y coherencia de los datos. Las capturas del anexo A documentan la ejecución real de las tres pestañas en el equipo de Josué, con indicadores, gráficas y el filtro de reglas. No acreditan por sí solas todas las pruebas automáticas de interacción.
+\clearpage
+\section{Reproducibilidad, conclusiones y trabajo futuro}
+\subsection{Reproducibilidad y controles}
+El repositorio contiene scripts de descarga y procesamiento, notebook ejecutado a partir de los CSV, resultados completos, gráficas, documentación y pruebas. Los archivos grandes se excluyen de Git; pueden regenerarse mediante los scripts. Las etapas completas de EDA y FP-Growth se ejecutaron en la laptop de Josué con Ubuntu, Java 11, Python 3.11 y PySpark 3.5.3. Se configuraron dos núcleos, memoria del controlador de 1 GiB y 64 particiones de shuffle. El modelo empleó ocho particiones de FP-Growth. Los registros originales indican finalización correcta. Se observaron advertencias de memoria y uso de disco, sin errores fatales en las ejecuciones entregadas.
+
+Las pruebas unitarias verifican casos de métricas y consistencia del dashboard; adicionalmente se comprobó que los CSV de las ejecuciones completas son idénticos a los originales, que los conteos de EDA cierran y que las métricas de la regla principal coinciden con los conteos. La muestra de Amazon y los datos artificiales sirvieron para probar el pipeline, no sustituyen los resultados completos.
+
+\subsection{Conclusiones}
+El uso de Spark permitió procesar 20.8 millones de reseñas de entrada y trabajar con 20.6 millones después de la limpieza. El formato Parquet redujo considerablemente el espacio ocupado y permitió separar el procesamiento de la visualización. El modelo de asociación encontró 108 reglas en la configuración principal y confirmó que cargador $\rightarrow$ funda tiene una confianza elevada, pero inferior a la frecuencia base de funda. El resultado evita confundir popularidad del producto con asociación positiva.
+
+Las reglas con lift superior a uno ofrecen hipótesis de venta cruzada que requieren evaluación adicional. No se dispone de transacciones, secuencia de compras ni costos comerciales; el estudio describe coocurrencias históricas de reseñas verificadas. La clasificación por palabras clave puede equivocarse y no se midió su exactitud con una muestra etiquetada. La separación por usuario evita reutilizar usuarios de entrenamiento en prueba, pero no reproduce una recomendación cronológica futura.
+
+Como trabajo futuro se propone construir canastas por ventanas de 30 días, validar manualmente la clasificación de accesorios, estudiar el desempeño con una división temporal y comparar estrategias de recomendación contra una línea base de popularidad. También conviene repetir el benchmark de núcleos varias veces, registrar hardware y alcance, y completar la prueba de lectura de formatos.
+
+\textbf{Estado de entrega.} Informe integrado con resultados reales de las etapas 01--06. Pendientes explícitos: tiempos de lectura 07, confirmación del hardware y alcance del benchmark de núcleos, publicación de los cambios en GitHub y video de exposición. El README incluye los comandos para completarlos.
+\begin{thebibliography}{9}\small
+\bibitem{amazon} McAuley Lab, UCSD. \textit{Amazon Reviews 2023}. \url{https://amazon-reviews-2023.github.io/}.
+\bibitem{hf} McAuley Lab. \textit{Amazon-Reviews-2023}, repositorio de datos. \url{https://huggingface.co/datasets/McAuley-Lab/Amazon-Reviews-2023}.
+\bibitem{spark} Apache Spark. \textit{Frequent Pattern Mining, MLlib 3.5.3}. \url{https://spark.apache.org/docs/3.5.3/ml-frequent-pattern-mining.html}.
+\end{thebibliography}
+
+\clearpage
+\appendix
+\newcommand{\ev}[3]{\par\noindent\makebox[\linewidth][c]{\includegraphics[width=#1\linewidth]{#2}}\par{\centering\footnotesize\textit{#3}\par}\smallskip}
+\section{Evidencias de funcionamiento del dashboard}
+Capturas reales de la interfaz ejecutada en la computadora de Josué. Los indicadores y las tablas corresponden a los CSV completos de Amazon, no a la muestra ni a los datos artificiales.
+\ev{.87}{01_dashboard_eda.png}{Evidencia A.1. Indicadores del dataset y evolución anual de reseñas.}
+\ev{.87}{02_dashboard_modelo.png}{Evidencia A.2. Regla cargador $\rightarrow$ funda en la población de prueba con dos o más tipos.}
+\ev{.87}{03_dashboard_reglas.png}{Evidencia A.3. Filtro de lift mínimo 1.00: 14 reglas en el conjunto filtrado de 108.}
+\clearpage
+\subsection{Almacenamiento y rendimiento}
+\ev{.90}{04_dashboard_almacenamiento.png}{Evidencia A.4. Tabla de tamaños de JSONL y Parquet registrados en la ingesta.}
+La captura A.4 corresponde a la versión inicial de la gráfica, con barras apiladas. Para comparar formatos deben leerse los valores individuales de la tabla, no la altura total de las barras. En el código entregado se ajustó la gráfica para mostrar barras lado a lado; el cambio no altera los CSV. La nueva disposición queda por comprobar en el navegador.
+\ev{.90}{05_dashboard_rendimiento.png}{Evidencia A.5. Tiempos, speedup y eficiencia del benchmark de núcleos de Kevin.}
+La última vista presenta mediciones ya registradas; no corresponde a una nueva ejecución de Spark desde Streamlit. Los tiempos de lectura por formato siguen pendientes.
+
+\end{document}
