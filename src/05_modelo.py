@@ -34,11 +34,16 @@ def preparar(spark,path):
 
 
 def main():
+    global A,B
     p=argparse.ArgumentParser(); g=p.add_mutually_exclusive_group()
     g.add_argument('--sample',action='store_true'); g.add_argument('--synthetic',action='store_true')
     p.add_argument('--particiones',type=int,default=8)
+    p.add_argument('--antecedente', default='cargador')
+    p.add_argument('--consecuente', default='funda')
     args=p.parse_args()
+    A, B = [args.antecedente], [args.consecuente]
     if args.particiones < 1: p.error('particiones debe ser >= 1')
+    if A == B: p.error('antecedente y consecuente deben ser distintos')
     _,gold,base=rutas(args.sample,args.synthetic); out=base/'modelo'
     exigir(gold/'canastas')
     spark=get_spark('05_modelo')
@@ -46,6 +51,12 @@ def main():
     try:
         df=preparar(spark,gold/'canastas').persist(StorageLevel.DISK_ONLY)
         if df.filter(F.size('items_tipo')<2).limit(1).count(): raise ValueError('Gold canastas debe contener 2+ tipos')
+        # Validar que los tipos elegidos existan en los datos
+        tipos_validos={r[0] for r in df.select(F.explode('items_tipo')).distinct().collect()}
+        for t in (A[0],B[0]):
+            if t not in tipos_validos:
+                raise ValueError(f"Tipo '{t}' no existe. Opciones: {', '.join(sorted(tipos_validos))}")
+        print(f'Regla objetivo: {A[0]} -> {B[0]}')
         train=df.filter("split='train'").select('items_tipo')
         test=df.filter("split='test'").select('items_tipo')
         pt,pv=patrones(train),patrones(test)
@@ -80,13 +91,13 @@ def main():
         guardar_csv(out/'reglas.csv',['antecedente','consecuente','soporte','confianza','lift','soporte_test','confianza_test','lift_test','n_antecedente_test','n_ambos_test'],reglas_principales)
         guardar_csv(out/'experimentos.csv',['minSupport','minConfidence','itemsets','reglas','regla_objetivo','segundos_ajuste_y_reglas','principal'],grid)
         guardar_csv(out/'metricas.csv',['split','poblacion']+CAMPOS,[('train','2+ tipos',*fila(mt)),('test','2+ tipos',*fila(mv))])
-        cond=[('train','2+ tipos','cargador','funda',entrenado,*fila(mt)),('test','2+ tipos','cargador','funda',entrenado,*fila(mv))]
+        cond=[('train','2+ tipos',A[0],B[0],entrenado,*fila(mt)),('test','2+ tipos',A[0],B[0],entrenado,*fila(mv))]
         # Sensibilidad a excluir usuarios de un solo tipo: misma partición hash, solo test.
         todas=gold/'canastas_todas'
         if todas.is_dir() and any(todas.rglob('*.parquet')):
             general=preparar(spark,todas).filter("split='test'").select('items_tipo')
             mg=medir(patrones(general),A,B)
-            cond.append(('test','1+ tipos','cargador','funda',entrenado,*fila(mg)))
+            cond.append(('test','1+ tipos',A[0],B[0],entrenado,*fila(mg)))
         guardar_csv(out/'p_condicional.csv',['split','poblacion','antecedente','consecuente','regla_en_modelo']+CAMPOS,cond)
         guardar_csv(out/'alcance.csv',['modo','semilla_hash','minSupport_principal','minConfidence_principal','nota'],[(('muestra' if args.sample else 'sintetico' if args.synthetic else 'completo'),42,*PRINCIPAL,'coocurrencia de tipos reseñados; no predicción temporal ni compras en la misma orden')])
         print('MODELO FINALIZADO',out)
