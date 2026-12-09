@@ -1,4 +1,4 @@
-# Informe técnico parcial — Josué y Max
+# Resultados de EDA y FP-Growth — Josué
 
 ## Problema y motivación
 
@@ -135,7 +135,7 @@ Las consultas usan Spark SQL sobre tablas externas, con particiones por año en 
 | 8 | 163 |
 | 9 | 9 |
 
-PENDIENTE: benchmark de lectura sobre JSONL y bronze completos.
+Benchmark de lectura sobre JSONL y Bronze completos (tres repeticiones por formato): reseñas 12.680 s frente a 3.041 s (4.17×); metadatos 3.124 s frente a 0.837 s (3.73×). Fuente: `outputs/eda/almacenamiento.csv` en main.
 
 ## Modelo FP-Growth y métricas
 
@@ -202,8 +202,8 @@ No se observa asociación positiva frente a la línea base. El resultado está c
 
 ## Conclusiones y trabajo futuro
 
-El formato Parquet reduce el volumen almacenado respecto de JSONL en los resultados de ingesta disponibles. La comparación de tiempos debe ejecutarse para respaldar cualquier afirmación de velocidad. Las reseñas no equivalen a pedidos; el tipo se asigna mediante palabras clave y se excluyen tipos no reconocidos. La selección de canastas con 2+ tipos puede sesgar las probabilidades. Como mejora, analizar ventanas temporales, comprobar la clasificación con revisión manual y validar en un periodo posterior.
+El formato Parquet reduce el volumen almacenado respecto de JSONL en los resultados de ingesta disponibles. La comparación medida respalda una aceleración de 4.17× y 3.73× para los agregados evaluados, no para cualquier consulta. Las reseñas no equivalen a pedidos; el tipo se asigna mediante palabras clave y se excluyen tipos no reconocidos. La selección de canastas con 2+ tipos puede sesgar las probabilidades. Como mejora, analizar ventanas temporales, comprobar la clasificación con revisión manual y validar en un periodo posterior.
 
 ## Repositorio y reproducción
 
-Código: `src/04_eda.py`, `src/05_modelo.py`, `src/graficas.py`, `notebooks/eda.ipynb`. Ver `README.md` y los documentos por etapa. El dashboard y la integración final corresponden a Kevin.
+Código: `src/04_eda.py`, `src/05_modelo.py`, `src/graficas.py`, `notebooks/eda.ipynb`. Ver `README.md` y los documentos por etapa. El dashboard y la integración de resultados fueron realizados por Josué; Kevin realizó las pruebas de rendimiento.
